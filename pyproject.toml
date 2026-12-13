@@ -91,7 +91,7 @@ extend-select = [
     "COM",    # flake8-commas
     "DOC",    # lint.pydoclint
     "D",      # lint.pydocstyle
-    "multi-line-summary-second-line",   # Require multi-line docstring summary should start on second line, which is not Google convention
+    "multiline-docstring-summary-on-first-line",   # Require multi-line docstring summary should start on second line, which is not Google convention
     "E", "W", # pycodestyle
     "ERA",    # eradicate
     "F",      # Pyflakes
@@ -123,19 +123,19 @@ extend-select = [
     "YTT",    # flake8-2020
 ]
 ignore=[
-    "missing-return-type-undocumented-public-function",  # Missing return type
+    "missing-return-annotation-for-public-function",  # Missing return type
     "undocumented-public-module",    # Missing docstring in public module
     "undocumented-public-package",    # Missing docstring in public package
     "undocumented-magic-method",    # Missing docstring in magic method
-    "blank-line-after-function",    # Blank line after function docstring
-    "missing-blank-line-after-summary",   # 1 blank line required between summary line and description
-    "multi-line-summary-first-line",    # Multi-line docstring summary should start at the first line
-    "missing-terminal-punctuation",    # Closing punctuation on docstrings
+    "blank-line-after-function-docstring",    # Blank line after function docstring
+    "incorrect-blank-line-after-docstring-summary",   # 1 blank line required between summary line and description
+    "multiline-docstring-summary-on-separate-line",    # Multi-line docstring summary should start at the first line
+    "docstring-summary-without-terminal-punctuation",    # Closing punctuation on docstrings
     "pytest-incorrect-pytest-import",   # Incorrect import of pytest
     "redundant-numeric-union",  # Use `float` instead of `int | float` (but mypyc compiles a float to a C double)
     "unsorted-dunder-slots",  # __slots__ is not sorted
     "non-empty-init-module",  # `__init__` module should only contain docstrings and re-exports
-    "raise-vanilla-args",  # Avoid specifying long messages outside the exception class
+    "raise-exception-with-message",  # Avoid specifying long messages outside the exception class
     "deprecated-import",  # Import from `` instead: ``
 ]
 
