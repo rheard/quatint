@@ -3,23 +3,9 @@ from __future__ import annotations
 from bisect import bisect_left
 from dataclasses import dataclass
 from math import gcd, prod
-from typing import ClassVar, Iterable, Iterator, Literal, TypeGuard
+from typing import ClassVar, Iterable, Iterator, Literal
 
 from sympy import factorint, isprime
-
-def _is_number(x: object) -> TypeGuard[int | float]:
-    """
-    Return whether x is an int or a float (so a bool too), the plain numbers that hurwitzint takes everywhere.
-
-    This is isinstance(x, (int, float)) in two halves, since mypyc compiles isinstance against one builtin type to a
-        quick type check, but against a tuple to a generic isinstance call, which is far slower. Every operation that
-        can take a number makes this check.
-
-    Returns:
-        bool: Whether x is an int or float.
-    """
-    return isinstance(x, int) or isinstance(x, float)  # ruff: ignore[duplicate-isinstance-call]
-
 
 def _part_to_int(x: int | float) -> int:
     """
@@ -33,7 +19,7 @@ def _part_to_int(x: int | float) -> int:
     """
     # The mypyc build rejects anything else before getting here, so this makes pure Python match it, rather than
     #   int() a string, a Fraction or a real hurwitzint
-    if not _is_number(x):
+    if not isinstance(x, (int, float)):
         raise TypeError(f"hurwitzint parts must be int or float, not {type(x).__name__!r}")
 
     return int(x)
@@ -646,7 +632,7 @@ class hurwitzint:
         if isinstance(other, hurwitzint):
             return self._make(self._a + other._a, self._b + other._b, self._c + other._c, self._d + other._d)
 
-        if _is_number(other):
+        if isinstance(other, (int, float)):
             # A number only moves the real part, whose numerator is twice the number: n + n, since mypyc's int multiply
             #   leaves its fast path for a negative n (see _mul)
             n = other if type(other) is int else int(other)
@@ -661,7 +647,7 @@ class hurwitzint:
         if isinstance(other, hurwitzint):
             return self._make(self._a - other._a, self._b - other._b, self._c - other._c, self._d - other._d)
 
-        if _is_number(other):
+        if isinstance(other, (int, float)):
             n = other if type(other) is int else int(other)
             return self._make(self._a - n - n, self._b, self._c, self._d)
 
@@ -669,7 +655,7 @@ class hurwitzint:
 
     def __rsub__(self, other: int | float) -> hurwitzint:
         # other - self, without making -self first
-        if _is_number(other):
+        if isinstance(other, (int, float)):
             n = other if type(other) is int else int(other)
             return self._make(n + n - self._a, -self._b, -self._c, -self._d)
 
@@ -687,7 +673,7 @@ class hurwitzint:
             P, Q, R, S = _mul_numerators(self._a, self._b, self._c, self._d, other._a, other._b, other._c, other._d)
             return self._make(P, Q, R, S)
 
-        if _is_number(other):
+        if isinstance(other, (int, float)):
             # A number scales every part: 4 products, rather than a quaternion product's 16
             n = other if type(other) is int else int(other)
             return self._make(_mul(self._a, n), _mul(self._b, n), _mul(self._c, n), _mul(self._d, n))
@@ -718,12 +704,12 @@ class hurwitzint:
             ValueError: If exp is negative without a modulus, and self is not a unit.
         """
         # The mypyc build rejects anything else before getting here, so this makes pure Python match it
-        if not _is_number(exp):
+        if not isinstance(exp, (int, float)):
             return NotImplemented
 
         e = exp if type(exp) is int else int(exp)
         if mod is not None:
-            if not (isinstance(mod, hurwitzint) or _is_number(mod)):
+            if not isinstance(mod, (hurwitzint, int, float)):
                 return NotImplemented
 
             return self._pow_mod(e, self._modulus(mod, "pow()"))
@@ -808,7 +794,7 @@ class hurwitzint:
         Returns:
             (q, r), or NotImplemented if other is an unsupported type.
         """
-        if _is_number(other):
+        if isinstance(other, (int, float)):
             # A number divides each part on its own, without becoming a hurwitzint (see _integer_division)
             return self._integer_division(other if type(other) is int else int(other))
 
@@ -819,7 +805,7 @@ class hurwitzint:
         return self._division(other)
 
     def __rdivmod__(self, other: int | float) -> tuple[hurwitzint, hurwitzint]:
-        if _is_number(other):
+        if isinstance(other, (int, float)):
             return hurwitzint(other).__divmod__(self)
 
         return NotImplemented
@@ -829,7 +815,7 @@ class hurwitzint:
         return self.__floordiv__(other)
 
     def __rtruediv__(self, other: int | float) -> hurwitzint:
-        if _is_number(other):
+        if isinstance(other, (int, float)):
             return hurwitzint(other).__truediv__(self)
 
         return NotImplemented
@@ -838,26 +824,26 @@ class hurwitzint:
         # Not divmod(self, other), so an unsupported other gets its own __rfloordiv__ and a TypeError naming //.
         #   The type is checked first, rather than comparing what __divmod__ returns with NotImplemented, since mypyc
         #   would box the (q, r) tuple for that on every call
-        if not (isinstance(other, hurwitzint) or _is_number(other)):
+        if not isinstance(other, (hurwitzint, int, float)):
             return NotImplemented
 
         return self.__divmod__(other)[0]
 
     def __rfloordiv__(self, other: int | float) -> hurwitzint:
-        if _is_number(other):
+        if isinstance(other, (int, float)):
             return hurwitzint(other).__floordiv__(self)
 
         return NotImplemented
 
     def __mod__(self, other: hurwitzint | int | float) -> hurwitzint:
         # The type first, as in __floordiv__
-        if not (isinstance(other, hurwitzint) or _is_number(other)):
+        if not isinstance(other, (hurwitzint, int, float)):
             return NotImplemented
 
         return self.__divmod__(other)[1]
 
     def __rmod__(self, other: int | float) -> hurwitzint:
-        if _is_number(other):
+        if isinstance(other, (int, float)):
             return hurwitzint(other).__mod__(self)
 
         return NotImplemented
@@ -883,7 +869,7 @@ class hurwitzint:
         Raises:
             TypeError: If other is an unsupported type.
         """
-        if _is_number(other):
+        if isinstance(other, (int, float)):
             # An integer leaves the same quotient and remainder on either side (see _integer_division)
             return self._integer_division(other if type(other) is int else int(other))
 
@@ -1126,8 +1112,8 @@ class hurwitzint:
         if isinstance(other, int):
             return self._b == 0 and self._c == 0 and self._d == 0 and self._a == 2 * other
 
-        # Separate checks, since mypyc compiles isinstance against a tuple to a generic call, but against float alone
-        #   to a quick type check. (complex has no quick check, but only what isn't a float gets that far.)
+        # A float has a branch of its own, since it doesn't need .real and .imag. Compiled, they cost next to nothing,
+        #   but in pure Python they make comparing with a float 20-45% slower.
         if isinstance(other, float):
             if not other.is_integer():
                 return False
@@ -1258,7 +1244,7 @@ class hurwitzint:
         Raises:
             TypeError: If other is an unsupported type.
         """
-        if _is_number(other):
+        if isinstance(other, (int, float)):
             other = hurwitzint(other)
 
         if not isinstance(other, hurwitzint):
@@ -1297,7 +1283,7 @@ class hurwitzint:
         Raises:
             TypeError: If other is an unsupported type.
         """
-        if _is_number(other):
+        if isinstance(other, (int, float)):
             other = hurwitzint(other)
 
         if not isinstance(other, hurwitzint):
@@ -1436,7 +1422,7 @@ class hurwitzint:
                 raise ValueError(f"{name} needs an integer modulus, not {mod!r}")
 
             m = mod._a // 2
-        elif _is_number(mod):
+        elif isinstance(mod, (int, float)):
             m = mod if type(mod) is int else int(mod)
         else:
             # The mypyc build rejects anything else before getting here, so this makes pure Python match it
@@ -1600,7 +1586,7 @@ class hurwitzint:
             ArithmeticError: If the gcd does not have norm p, indicating a bug in the code.
         """
         # The mypyc build rejects anything else before getting here, so this makes pure Python match it
-        if not _is_number(p):
+        if not isinstance(p, (int, float)):
             raise TypeError(f"unsupported type for prime_of_norm: {type(p).__name__!r}")
 
         if direction not in ("left", "right"):
@@ -1792,7 +1778,7 @@ def _to_hurwitzint(n: hurwitzint | int | float, name: str) -> hurwitzint:
         return n
 
     # The mypyc build rejects anything else before getting here, so this makes pure Python match it
-    if not _is_number(n):
+    if not isinstance(n, (int, float)):
         raise TypeError(f"unsupported type for {name}: {type(n).__name__!r}")
 
     return hurwitzint(n)
