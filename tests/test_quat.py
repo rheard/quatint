@@ -667,7 +667,7 @@ class TestPow(HurwitzIntTests):
     def test_hurwitzint_exponents(self):
         """
         Nothing takes a hurwitzint as an exponent, a real one included, so whatever the base, ** and pow raise
-            TypeError in both builds (the compiled one used to recurse until RecursionError, see the TODO on __rpow__)
+            TypeError in both builds (built with mypy before 2.5, the compiled one recursed until RecursionError)
         """
         x = hurwitzint(1, 2, 3, 4)
         for exp in (x, hurwitzint(2), hurwitzint(1, 1, 1, 1, half=True)):
