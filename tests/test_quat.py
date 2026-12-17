@@ -360,40 +360,30 @@ class TestConversions(HurwitzIntTests):
 
     def test_real_values(self):
         """A real hurwitzint converts to the int, float and complex it equals, exactly as that int would"""
-        index = hurwitzint.__index__  # Called directly, since the compiled build doesn't use it for operator.index yet
         for n in (0, 1, -1, 7, -12, 2**53 + 1, -(10**30) - 7):
             x = hurwitzint(n)
-            for convert in (int, float, complex):
+            for convert in (int, float, complex, operator.index):
                 result = convert(x)
                 assert type(result) is type(convert(n))
                 assert result == convert(n)
 
-            assert type(index(x)) is int
-            assert index(x) == n
-
     def test_non_real_values_raise(self):
         """Anything with an i, j or k part (so every half-integer) equals no Python number, so converting raises"""
         for x in (hurwitzint(0, 1, 0, 0), hurwitzint(3, 0, 0, -1), hurwitzint(1, 1, 1, 1, half=True)):
-            for convert in (int, float, complex, hurwitzint.__index__):
+            for convert in (int, float, complex, operator.index):
                 with pytest.raises(TypeError, match="not real"):
                     convert(x)
 
     def test_index_where_python_wants_an_int(self):
         """
-        Through __index__, a real hurwitzint works where Python wants an int, like range() or a[x], in pure Python.
-
-        The compiled build can't do that yet, since mypyc doesn't put __index__ in the type's slot (see the TODO on
-            __index__). Once it does, the compiled half of this fails, as a reminder to drop the TODO and this branch.
+        Through __index__, a real hurwitzint works where Python wants an int, like range() or a[x], in both builds
+            (built with mypy before 2.5, the compiled one raised TypeError, since mypyc left the type's slot empty)
         """
-        uses = (operator.index, lambda n: list(range(n)), lambda n: "abcd"[n], lambda n: n * [1], lambda n: gcd(n, 12))
-        expected = (3, [0, 1, 2], "d", [1, 1, 1], 3)
-        if quatint.quat.__file__.endswith(".py"):
-            for use, result in zip(uses, expected, strict=True):
-                assert use(hurwitzint(3)) == result
-        else:
-            for use in uses:
-                with pytest.raises(TypeError):
-                    use(hurwitzint(3))
+        uses = (operator.index, lambda n: list(range(n)), lambda n: [10, 20, 30, 40][n], lambda n: "abcd"[n],
+                lambda n: n * [1], lambda n: gcd(n, 12))
+        expected = (3, [0, 1, 2], 40, "d", [1, 1, 1], 3)
+        for use, result in zip(uses, expected, strict=True):
+            assert use(hurwitzint(3)) == result
 
         # Anything that isn't real never works as an int
         for use in uses:

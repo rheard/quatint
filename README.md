@@ -359,7 +359,7 @@ A `hurwitzint` never changes once it is made (`a`, `b`, `c` and `d` are read-onl
 * `abs(h)` → reduced norm `N(h)` (an `int`)
 * `h.trace` → `h + h.conjugate()`, twice the real part (an `int`); every `h` is a root of `h**2 - h.trace*h + abs(h)`
 * `h.is_irreducible` → whether `h` is a Hurwitz prime, which is when its norm is a rational prime
-* `int(h)` / `float(h)` / `complex(h)` → the number a real `h` equals, or `TypeError` for anything else
+* `int(h)` / `float(h)` / `complex(h)` → the number a real `h` equals, or `TypeError` for anything else; a real `h` also works as an index, as in `range(h)` or `seq[h]`
 * `divmod(a, b)` → left-quotient Euclidean division, with `a // b` and `a % b` its quotient and remainder (`a / b` is the same as `a // b`)
 * `a.rdivmod(b)` / `rdivmod(a, b)` → right-quotient Euclidean division, with `a.rfloordiv(b)` and `a.rmod(b)` its quotient and remainder (`a.rtruediv(b)` is the same as `a.rfloordiv(b)`)
 * `a.exact_div_right(b)` / `a.exact_div_left(b)` → the `q` with `a == q*b` / `a == b*q`, or `None` if there is none
