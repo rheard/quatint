@@ -342,7 +342,8 @@ Equality is the exception, and is exact: `hurwitzint(2) == 2` and `hurwitzint(2)
 
 ### Immutability, pickling and copying
 
-A `hurwitzint` never changes once it is made (`a`, `b`, `c` and `d` are read-only), so it is safe to hash, and to use in sets and as a dict key.
+The public components `a`, `b`, `c` and `d` are read-only in both builds. You can use a `hurwitzint` in sets and as a dict key.
+    The compiled wheels also enforce `Final` on the private slots. When running from source, only a type checker guards those slots.
     A `NonCommutativeFactorization` is frozen too.
     Both pickle at every protocol, so they work with `multiprocessing`, and `copy.copy` and `copy.deepcopy` give back the value itself, as they do for an `int`.
 

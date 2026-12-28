@@ -3,7 +3,7 @@ from __future__ import annotations
 from bisect import bisect_left
 from dataclasses import dataclass
 from math import gcd, prod
-from typing import ClassVar, Iterable, Iterator, Literal
+from typing import ClassVar, Final, Iterable, Iterator, Literal
 
 from sympy import factorint, isprime
 
@@ -531,10 +531,11 @@ class hurwitzint:
 
     __slots__ = ("_a", "_b", "_c", "_d")
 
-    _a: int
-    _b: int
-    _c: int
-    _d: int
+    # mypyc makes Final slots read-only. The properties keep a, b, c and d read-only in plain Python too.
+    _a: Final[int]
+    _b: Final[int]
+    _c: Final[int]
+    _d: Final[int]
 
     UNITS: ClassVar[list[hurwitzint]] = []
 
@@ -548,7 +549,7 @@ class hurwitzint:
         half: bool = False,
     ) -> None:
         """
-        Initialize a hurwitzint.
+        Construct a hurwitzint.
 
         Args:
             a:
@@ -568,6 +569,10 @@ class hurwitzint:
         Raises:
             ValueError: If parity is incorrect.
         """
+        # mypyc already ignores a second call to __init__. In Python, keep it from changing a dict key.
+        if not _COMPILED and hasattr(self, "_a"):
+            return
+
         # This runs for the result of every operation (see _make), and under mypyc int() is slow on an argument
         #   that may also be a float, so plain ints skip it (type() rather than isinstance(), so bools become ints)
         a0 = a if type(a) is int else _part_to_int(a)
@@ -1731,6 +1736,9 @@ class hurwitzint:
 
         return (self,)
     # endregion
+
+
+_COMPILED: Final = hasattr(hurwitzint, "__mypyc_attrs__")
 
 
 if not hurwitzint.UNITS:

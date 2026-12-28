@@ -286,6 +286,30 @@ class TestImmutable(HurwitzIntTests):
         assert list(x) == [2, 4, 6, 8]
         assert values[hurwitzint(1, 2, 3, 4)] == "x"
 
+    def test_reinitializing_cannot_change_a_key(self):
+        """Calling __init__ a second time leaves an existing dictionary key alone, as it does for an int"""
+        x = hurwitzint(1, 2, 3, 4)
+        values = {x: "x"}
+        x.__init__(4)  # ruff: ignore[unnecessary-dunder-call] - specifically exercise a second initialization
+        assert values[hurwitzint(1, 2, 3, 4)] == "x"
+
+    @pytest.mark.skipif(Path(quatint.quat.__file__).suffix == ".py", reason="Only mypyc enforces Final at runtime")
+    def test_compiled_slots_are_read_only(self):
+        """Even direct writes to the compiled slots cannot change a dictionary key"""
+        x = hurwitzint(1, 2, 3, 4)
+        for name in ("_a", "_b", "_c", "_d"):
+            with pytest.raises(AttributeError):
+                setattr(x, name, 3)
+            with pytest.raises(AttributeError):
+                delattr(x, name)
+
+        # mypyc's default pickle support can bypass a custom __setattr__, but a Final slot has no setter.
+        if hasattr(x, "__setstate__"):
+            with pytest.raises(AttributeError):
+                x.__setstate__({"_a": 8})
+
+        assert x == hurwitzint(1, 2, 3, 4)
+
     def test_factorization_is_frozen(self):
         """A factorization's fields are read-only too, and it has no __dict__ to take new ones"""
         factors = hurwitzint(2, 3, 4, 53).factor_right_detail()
