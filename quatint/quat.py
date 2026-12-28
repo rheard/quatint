@@ -93,9 +93,12 @@ class NonCommutativeFactorization:
             if any(e < 0 for e in factors.values()):
                 raise ValueError("factors can't have negative exponents")
 
-            # prime_of_norm checks that each p is prime, below
+            # prime_of_norm checks the keys below, except when there is nothing to expand
             if prod(p**e for p, e in factors.items()) != m:
-                raise ValueError(f"factors must multiply to the content, {m}")
+                raise ValueError("factors must multiply to the content")
+
+            if m <= 1 and any(not isprime(p) for p in factors):
+                raise ValueError("factors must have prime keys")
 
         if m <= 1:
             return self

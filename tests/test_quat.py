@@ -2793,6 +2793,14 @@ class TestExpandContent(HurwitzIntTests):
 
         factors = hurwitzint(1).factor_right_detail()
         assert factors.expand_content(factors={}) is factors
+        assert factors.expand_content(factors={2: 0}) is factors
+
+    def test_nonprime_keys_with_nothing_to_expand(self):
+        """Even when the product is 0 or 1, every supplied key must be prime"""
+        for n, bad in ((hurwitzint(0), {0: 1}), (hurwitzint(1), {4: 0}), (self.b_int, {1: 1})):
+            for direction in ("right", "left"):
+                with pytest.raises(ValueError, match="prime"):
+                    self.detail(n, direction).expand_content(factors=bad)
 
 
 class TestFactorintTypes(HurwitzIntTests):
