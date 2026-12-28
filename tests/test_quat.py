@@ -584,6 +584,13 @@ class TestMul(HurwitzIntTests):
 
         assert res_int1 != res_int2
 
+    def test_square(self):
+        """Squaring agrees with multiplying by a distinct copy, including odd and large numerators"""
+        for x in (*self.wide_search_values(2), hurwitzint(-(2**127), 1, 3**91, -7)):
+            y = hurwitzint(*x, half=True)
+            assert y is not x
+            assert x * x == x**2 == x * y
+
     def test_mul_int(self):
         """Test hurwitzint * int"""
         for i in range(100):

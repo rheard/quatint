@@ -230,6 +230,13 @@ def _mul_numerators(x: _Parts, y: _Parts) -> _Parts:
             (_mul(A, H) + _mul(B, G) - _mul(C, F) + _mul(D, E)) // 2)
 
 
+def _square_numerators(x: _Parts) -> _Parts:
+    """Square (A+Bi+Cj+Dk)/2. The imaginary cross terms cancel in pairs, leaving seven products."""
+    A, B, C, D = x
+    real = (_mul(A, A) - _mul(B, B) - _mul(C, C) - _mul(D, D)) >> 1
+    return real, _mul(A, B), _mul(A, C), _mul(A, D)
+
+
 def _divmod_numerators(A: int, B: int, C: int, D: int, E: int, F: int, G: int, H: int, n: int,
                        *,
                        right: bool,
@@ -398,46 +405,6 @@ def _residue_numerators(x: _Parts, m: int) -> _Parts:
 
     return (a - m if a > 0 else a + m, b - m if b > 0 else b + m,
             c - m if c > 0 else c + m, d - m if d > 0 else d + m)
-
-
-def _pow_numerators(A: int, B: int, C: int, D: int, e: int, m: int) -> tuple[int, int, int, int]:
-    """
-    Return x**e for x = (A+Bi+Cj+Dk)/2 and e >= 0, as numerators, for ** (m = 0) and pow(x, e, m) (m > 0).
-
-    This is exponentiation by squaring, on plain int numerators like the division code, so it builds no hurwitzint
-        along the way. Powers of one base commute, so the order of each product doesn't matter. With m > 0, it reduces
-        after every product (see hurwitzint._pow_mod). The result starts out as the first power it takes, rather than
-        as 1, which saves a product: x**2 is a single one.
-
-    Returns:
-        tuple: The power's numerators, over 2.
-    """
-    if m:
-        A, B, C, D = _residue_numerators((A, B, C, D), m)
-
-    started = False
-    Ra = Rb = Rc = Rd = 0
-    while e:
-        if e & 1:
-            if started:
-                Ra, Rb, Rc, Rd = _mul_numerators((Ra, Rb, Rc, Rd), (A, B, C, D))
-                if m:
-                    Ra, Rb, Rc, Rd = _residue_numerators((Ra, Rb, Rc, Rd), m)
-            else:
-                Ra, Rb, Rc, Rd = A, B, C, D
-                started = True
-
-        e >>= 1
-        if e:
-            A, B, C, D = _mul_numerators((A, B, C, D), (A, B, C, D))
-            if m:
-                A, B, C, D = _residue_numerators((A, B, C, D), m)
-
-    if not started:
-        # x**0 is 1, which is 0 modulo 1
-        return _residue_numerators((2, 0, 0, 0), m) if m else (2, 0, 0, 0)
-
-    return Ra, Rb, Rc, Rd
 
 
 def _uv_for_prime(p: int) -> tuple[int, int]:
@@ -672,7 +639,8 @@ class hurwitzint:
 
     def __mul__(self, other: hurwitzint | int | float) -> hurwitzint:
         if isinstance(other, hurwitzint):
-            P, Q, R, S = _mul_numerators(self._parts, other._parts)
+            x = self._parts
+            P, Q, R, S = _square_numerators(x) if self is other else _mul_numerators(x, other._parts)
             return self._make(P, Q, R, S)
 
         if isinstance(other, (int, float)):
@@ -710,22 +678,36 @@ class hurwitzint:
             return NotImplemented
 
         e = exp if type(exp) is int else int(exp)
-        if mod is not None:
-            if not isinstance(mod, (hurwitzint, int, float)):
-                return NotImplemented
+        if mod is not None and not isinstance(mod, (hurwitzint, int, float)):
+            return NotImplemented
 
-            return self._pow_mod(e, self._modulus(mod, "pow()"))
+        m = 0 if mod is None else self._modulus(mod, "pow()")
+        if e == 0:
+            return hurwitzint(0 if m == 1 else 1)
 
-        base: hurwitzint = self
         if e < 0:
-            # x**-n is (x**-1)**n, which is only a Hurwitz integer when x is a unit, whose inverse is its conjugate
-            if not self.is_unit:
+            if m:
+                x = self.inv_mod(m)._parts
+            elif self.is_unit:
+                x = self.conjugate()._parts
+            else:
                 raise ValueError("Negative powers of a non-unit need a modulus (its inverse isn't a Hurwitz integer)")
-
-            base = self.conjugate()
             e = -e
+        else:
+            x = _residue_numerators(self._parts, m) if m else self._parts
 
-        Ra, Rb, Rc, Rd = _pow_numerators(base._a, base._b, base._c, base._d, e, 0)  # m = 0 for no modulus
+        # The leading bit gives x. Each following bit doubles the exponent so far, then adds 0 or 1.
+        result = x
+        for bit in range(e.bit_length() - 2, -1, -1):
+            result = _square_numerators(result)
+            if m:
+                result = _residue_numerators(result, m)
+            if (e >> bit) & 1:
+                result = _mul_numerators(result, x)
+                if m:
+                    result = _residue_numerators(result, m)
+
+        Ra, Rb, Rc, Rd = result
         return self._make(Ra, Rb, Rc, Rd)
 
     # region Euclidean division (Hurwitz order is norm-Euclidean)
@@ -1459,21 +1441,6 @@ class hurwitzint:
         Ra, Rb, Rc, Rd = _residue_numerators((Ca, Cb, Cc, Cd), m)
         return self._make(Ra, Rb, Rc, Rd)
 
-    def _pow_mod(self, e: int, m: int) -> hurwitzint:
-        """
-        Return self**e modulo m > 0, as its canonical residue, for pow(self, e, m). A negative e uses inv_mod.
-
-        m is an integer, so its multiples are a two-sided ideal, and the residues of a product only depend on those of
-            its factors. So _pow_numerators reduces after every product, which keeps the numbers small (as Python's
-            pow does for an int), and it works on plain int numerators, like the division code, so nothing builds a
-            hurwitzint until the answer.
-
-        Returns:
-            hurwitzint: The power, reduced.
-        """
-        base = self.inv_mod(m) if e < 0 else self
-        Ra, Rb, Rc, Rd = _pow_numerators(base._a, base._b, base._c, base._d, -e if e < 0 else e, m)
-        return self._make(Ra, Rb, Rc, Rd)
     # endregion
 
     # region Factoring
