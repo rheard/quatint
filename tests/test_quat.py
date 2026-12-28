@@ -941,6 +941,7 @@ class TestDiv(HurwitzIntTests):
             assert q * m + r == a
             assert r == self.canonical_remainder(a, hurwitzint(m))
             assert divmod(a, hurwitzint(m)) == a.rdivmod(m) == a.rdivmod(hurwitzint(m)) == (q, r)
+            assert a % m == a % hurwitzint(m) == a.rmod(m) == a.rmod(hurwitzint(m)) == r
 
     def test_remainder_depends_only_on_class(self):
         """
@@ -2036,7 +2037,7 @@ class TestResidue(HurwitzIntTests):
     @staticmethod
     def residue(x: hurwitzint, m: int) -> hurwitzint:
         """The remainder of x modulo m > 0, from _residue_numerators"""
-        return hurwitzint(*quatint.quat._residue_numerators(*x, m), half=True)
+        return hurwitzint(*quatint.quat._residue_numerators(tuple(x), m), half=True)
 
     def test_matches_brute_force(self):
         """

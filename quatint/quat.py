@@ -365,33 +365,39 @@ def _sub_mul_numerators(x: _Parts, q: _Parts, y: _Parts, *, right: bool) -> _Par
     return xa - Pa, xb - Pb, xc - Pc, xd - Pd
 
 
-def _residue_numerators(A: int, B: int, C: int, D: int, m: int) -> tuple[int, int, int, int]:
+def _residue_numerators(x: _Parts, m: int) -> _Parts:
     """
     Return x % m for x = (A+Bi+Cj+Dk)/2 and an integer m > 0, as numerators, for division by an integer, inv_mod and
         pow(x, e, m).
 
-    That is the remainder _divmod_numerators leaves (the one of least norm, with ties going to the largest numerator
-        tuple), worked out with much less arithmetic, since the divisor is an integer. Then the remainder's parts are
-        just A - m*Qa and so on, so in each part, the tie between two nearest numerators goes to the smaller one, which
-        _nearest_by_parity gives, and a tie between the parities to the smaller first numerator. (The first parts
-        always differ, by m times an odd number.) Which parity leaves the smaller remainder comes from the sum of the
-        even distances, as in _divmod_numerators.
+    An even quotient numerator leaves A modulo 2m, and an odd one leaves A - m modulo 2m. In each
+        case take the representative in (-m, m], choosing +m on a tie. The odd representative differs
+        from the even one by exactly m, and has magnitude m - |even|.
+
+    As in _divmod_numerators, the even quotient wins if its distances sum to less than 2m. A tie goes
+        to the larger first remainder part, which is the even one exactly when that part is positive.
 
     Returns:
         tuple: The remainder's numerators, over 2.
     """
-    # The odd distances go unused, but not into _, which mypyc boxes (an allocation each, for distances past 256)
-    Ea, dEa, Oa, _dOa = _nearest_by_parity(A, m)
-    Eb, dEb, Ob, _dOb = _nearest_by_parity(B, m)
-    Ec, dEc, Oc, _dOc = _nearest_by_parity(C, m)
-    Ed, dEd, Od, _dOd = _nearest_by_parity(D, m)
-
+    A, B, C, D = x
     two_m = m + m
-    even_sum = dEa + dEb + dEc + dEd
-    if even_sum < two_m or (even_sum == two_m and Ea < Oa):
-        return A - _mul(m, Ea), B - _mul(m, Eb), C - _mul(m, Ec), D - _mul(m, Ed)
+    a, b, c, d = A % two_m, B % two_m, C % two_m, D % two_m
+    if a > m:
+        a -= two_m
+    if b > m:
+        b -= two_m
+    if c > m:
+        c -= two_m
+    if d > m:
+        d -= two_m
 
-    return A - _mul(m, Oa), B - _mul(m, Ob), C - _mul(m, Oc), D - _mul(m, Od)
+    even_sum = abs(a) + abs(b) + abs(c) + abs(d)
+    if even_sum < two_m or (even_sum == two_m and a > 0):
+        return a, b, c, d
+
+    return (a - m if a > 0 else a + m, b - m if b > 0 else b + m,
+            c - m if c > 0 else c + m, d - m if d > 0 else d + m)
 
 
 def _pow_numerators(A: int, B: int, C: int, D: int, e: int, m: int) -> tuple[int, int, int, int]:
@@ -407,7 +413,7 @@ def _pow_numerators(A: int, B: int, C: int, D: int, e: int, m: int) -> tuple[int
         tuple: The power's numerators, over 2.
     """
     if m:
-        A, B, C, D = _residue_numerators(A, B, C, D, m)
+        A, B, C, D = _residue_numerators((A, B, C, D), m)
 
     started = False
     Ra = Rb = Rc = Rd = 0
@@ -416,7 +422,7 @@ def _pow_numerators(A: int, B: int, C: int, D: int, e: int, m: int) -> tuple[int
             if started:
                 Ra, Rb, Rc, Rd = _mul_numerators((Ra, Rb, Rc, Rd), (A, B, C, D))
                 if m:
-                    Ra, Rb, Rc, Rd = _residue_numerators(Ra, Rb, Rc, Rd, m)
+                    Ra, Rb, Rc, Rd = _residue_numerators((Ra, Rb, Rc, Rd), m)
             else:
                 Ra, Rb, Rc, Rd = A, B, C, D
                 started = True
@@ -425,11 +431,11 @@ def _pow_numerators(A: int, B: int, C: int, D: int, e: int, m: int) -> tuple[int
         if e:
             A, B, C, D = _mul_numerators((A, B, C, D), (A, B, C, D))
             if m:
-                A, B, C, D = _residue_numerators(A, B, C, D, m)
+                A, B, C, D = _residue_numerators((A, B, C, D), m)
 
     if not started:
         # x**0 is 1, which is 0 modulo 1
-        return _residue_numerators(2, 0, 0, 0, m) if m else (2, 0, 0, 0)
+        return _residue_numerators((2, 0, 0, 0), m) if m else (2, 0, 0, 0)
 
     return Ra, Rb, Rc, Rd
 
@@ -754,7 +760,7 @@ class hurwitzint:
         The division by an integer m, for _division with a real divisor, and for __divmod__ and rdivmod with a number.
 
         m commutes with everything, so it leaves the same remainder from either side, and that is the residue
-            _residue_numerators works out part by part, with 8 products rather than 36. The quotient is then
+            _residue_numerators works out part by part, without any products. The quotient is then
             (self - r) / m, exactly. A number never has to become a hurwitzint to get here.
 
         Returns:
@@ -766,8 +772,9 @@ class hurwitzint:
         if m == 0:
             raise ZeroDivisionError
 
-        A, B, C, D = self._a, self._b, self._c, self._d
-        Ra, Rb, Rc, Rd = _residue_numerators(A, B, C, D, -m if m < 0 else m)
+        x = self._parts
+        A, B, C, D = x
+        Ra, Rb, Rc, Rd = _residue_numerators(x, abs(m))
         return self._make((A - Ra) // m, (B - Rb) // m, (C - Rc) // m, (D - Rd) // m), self._make(Ra, Rb, Rc, Rd)
 
     # region Left-division helpers (non-commutative!)
@@ -831,12 +838,21 @@ class hurwitzint:
 
         return NotImplemented
 
+    def _remainder(self, other: hurwitzint | int | float, *, right: bool = False) -> hurwitzint:
+        """For an integer divisor, % and rmod can skip the four divisions and allocation for the quotient."""
+        if isinstance(other, hurwitzint) and not other.is_real:
+            return self._division(other, right=right)[1]
+
+        m = self._modulus(other, "rmod" if right else "%")
+        A, B, C, D = _residue_numerators(self._parts, m)
+        return self._make(A, B, C, D)
+
     def __mod__(self, other: hurwitzint | int | float) -> hurwitzint:
         # The type first, as in __floordiv__
         if not isinstance(other, (hurwitzint, int, float)):
             return NotImplemented
 
-        return self.__divmod__(other)[1]
+        return self._remainder(other)
 
     def __rmod__(self, other: int | float) -> hurwitzint:
         if isinstance(other, (int, float)):
@@ -886,8 +902,7 @@ class hurwitzint:
 
     def rmod(self, other: hurwitzint | int | float) -> hurwitzint:
         """A version of __mod__ for right-division"""
-        _, r = self.rdivmod(other)
-        return r
+        return self._remainder(other, right=True)
     # endregion
     # endregion
 
@@ -1382,11 +1397,11 @@ class hurwitzint:
     @staticmethod
     def _modulus(mod: hurwitzint | int | float, name: str) -> int:
         """
-        Return the positive integer that mod stands for, as the modulus of inv_mod or pow(x, e, mod).
+        Return the positive modulus for integer remainders, inv_mod and pow(x, e, mod).
 
-        Only an integer works as a modulus. It commutes with everything, so its multiples are the same from either side
-            (a two-sided ideal), and reducing modulo it works for products, on either side. The multiples of a
-            hurwitzint off the real axis are not, so one of those raises ValueError. m and -m have the same multiples.
+        These operations accept integer moduli. An integer commutes with everything, so its multiples are the same
+            from either side (a two-sided ideal), and reducing modulo it works for products, on either side.
+            This need not hold off the real axis. m and -m have the same multiples.
 
         Returns:
             int: abs(mod), with a float truncated with int() first, like everywhere else a float meets a hurwitzint.
@@ -1423,9 +1438,9 @@ class hurwitzint:
         It comes back as y % mod for any inverse y, like the result of pow(x, e, mod): the canonical residue of its
             class, the one of least norm with ties going to the largest numerator tuple.
 
-        The modulus has to be an integer, since only an integer's multiples are the same on either side: a float is
-            truncated with int() and a hurwitzint has to be real (or this raises ValueError). A modulus of 0 raises
-            ZeroDivisionError, and anything but a hurwitzint, int or float raises TypeError.
+        The modulus has to be an integer. A float is truncated with int() and a hurwitzint has to be real
+            (or this raises ValueError). A modulus of 0 raises ZeroDivisionError, and anything but a hurwitzint,
+            int or float raises TypeError.
 
         Returns:
             hurwitzint: The inverse, reduced modulo mod.
@@ -1441,7 +1456,7 @@ class hurwitzint:
         # conj(self) * k, as numerators
         k = pow(n, -1, m)
         Ca, Cb, Cc, Cd = _mul(self._a, k), -_mul(self._b, k), -_mul(self._c, k), -_mul(self._d, k)
-        Ra, Rb, Rc, Rd = _residue_numerators(Ca, Cb, Cc, Cd, m)
+        Ra, Rb, Rc, Rd = _residue_numerators((Ca, Cb, Cc, Cd), m)
         return self._make(Ra, Rb, Rc, Rd)
 
     def _pow_mod(self, e: int, m: int) -> hurwitzint:

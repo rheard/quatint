@@ -225,7 +225,7 @@ assert pow(x, 10**18, 7) == pow(pow(x, 10**9, 7), 10**9, 7)
 assert pow(x, -1, 7) == x.inv_mod(7)
 ```
 
-For both, the modulus has to be an integer (or a real `hurwitzint`), since only an integer's multiples are the same from either side.
+Both operations accept an integer modulus (or a real `hurwitzint`). Integers commute with every quaternion, so the multiples are the same from either side.
     The result is reduced with `%`, so `pow(x, e, m) == (x ** e) % m`, as for an `int`, and congruent values always give the very same result.
 
 ### Primes of a given norm
