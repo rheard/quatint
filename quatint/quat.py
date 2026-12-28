@@ -212,17 +212,18 @@ def _nearest_by_parity(U: int, n: int) -> tuple[int, int, int, int]:
     return fl, 0, fl - 1, n
 
 
-def _mul_numerators(A: int, B: int, C: int, D: int, E: int, F: int, G: int, H: int) -> tuple[int, int, int, int]:
+def _mul_numerators(x: _Parts, y: _Parts) -> _Parts:
     """
     Multiply two Hurwitz integers given as numerators, (A+Bi+Cj+Dk)/2 * (E+Fi+Gj+Hk)/2.
 
-    hurwitzint.__mul__ is just this. The division code calls it directly, so it builds no hurwitzint (or parity check)
-        for an intermediate product. The product of two Hurwitz integers is one too, so each numerator over 4 is even
-        and halves exactly.
+    The division code calls this directly, so it builds no hurwitzint for an intermediate product.
+        The product of two Hurwitz integers is one too, so each numerator over 4 is even and halves exactly.
 
     Returns:
         tuple: The product's numerators, over 2.
     """
+    A, B, C, D = x
+    E, F, G, H = y
     return ((_mul(A, E) - _mul(B, F) - _mul(C, G) - _mul(D, H)) // 2,
             (_mul(A, F) + _mul(B, E) + _mul(C, H) - _mul(D, G)) // 2,
             (_mul(A, G) - _mul(B, H) + _mul(C, E) + _mul(D, F)) // 2,
@@ -256,11 +257,9 @@ def _divmod_numerators(A: int, B: int, C: int, D: int, E: int, F: int, G: int, H
     Returns:
         tuple: The numerators of the quotient q, then those of the remainder, x - q*y (or x - y*q if right).
     """
-    # Conjugating the divisor just flips the signs of its i, j and k parts
-    if right:
-        Ua, Ub, Uc, Ud = _mul_numerators(E, -F, -G, -H, A, B, C, D)
-    else:
-        Ua, Ub, Uc, Ud = _mul_numerators(A, B, C, D, E, -F, -G, -H)
+    x, y = (A, B, C, D), (E, F, G, H)
+    conjugate = (E, -F, -G, -H)
+    Ua, Ub, Uc, Ud = _mul_numerators(conjugate, x) if right else _mul_numerators(x, conjugate)
 
     Ea, dEa, Oa, dOa = _nearest_by_parity(Ua, n)
     Eb, dEb, Ob, dOb = _nearest_by_parity(Ub, n)
@@ -284,17 +283,12 @@ def _divmod_numerators(A: int, B: int, C: int, D: int, E: int, F: int, G: int, H
         Qa, Qb, Qc, Qd = (Ea, Eb, Ec, Ed) if even_sum <= two_n else (Oa, Ob, Oc, Od)
     else:
         # A tie, where picking the remainder takes more work, which _tied_division does (giving the remainder too)
-        return _tied_division((A, B, C, D), (E, F, G, H), (Ea, Eb, Ec, Ed), (dEa, dEb, dEc, dEd),
+        return _tied_division(x, y, (Ea, Eb, Ec, Ed), (dEa, dEb, dEc, dEd),
                               (Oa, Ob, Oc, Od), (dOa, dOb, dOc, dOd), n,
                               use_even=even_sum <= two_n, use_odd=even_sum >= two_n, right=right)
 
-    # The remainder is x - q*y (or x - y*q)
-    if right:
-        Pa, Pb, Pc, Pd = _mul_numerators(E, F, G, H, Qa, Qb, Qc, Qd)
-    else:
-        Pa, Pb, Pc, Pd = _mul_numerators(Qa, Qb, Qc, Qd, E, F, G, H)
-
-    return Qa, Qb, Qc, Qd, A - Pa, B - Pb, C - Pc, D - Pd
+    Ra, Rb, Rc, Rd = _sub_mul_numerators(x, (Qa, Qb, Qc, Qd), y, right=right)
+    return Qa, Qb, Qc, Qd, Ra, Rb, Rc, Rd
 
 
 def _tied_division(x: tuple[int, int, int, int],
@@ -364,28 +358,10 @@ def _tied_division(x: tuple[int, int, int, int],
     return Qa, Qb, Qc, Qd, Ra, Rb, Rc, Rd
 
 
-def _sub_mul_numerators(x: tuple[int, int, int, int],
-                        q: tuple[int, int, int, int],
-                        y: tuple[int, int, int, int],
-                        *,
-                        right: bool) -> tuple[int, int, int, int]:
-    """
-    Return x - q*y (or x - y*q if right), with each Hurwitz integer given as its numerators, like _mul_numerators.
-
-    This works out the remainders of tied quotients (see _tied_division), and steps the Bezout
-        coefficients of the extended gcd along with its remainders (see hurwitzint._xgcd).
-
-    Returns:
-        tuple: The numerators of the result, over 2.
-    """
+def _sub_mul_numerators(x: _Parts, q: _Parts, y: _Parts, *, right: bool) -> _Parts:
+    """Return x - q*y (or x - y*q if right) for a remainder or a Bézout coefficient."""
     xa, xb, xc, xd = x
-    Qa, Qb, Qc, Qd = q
-    ya, yb, yc, yd = y
-    if right:
-        Pa, Pb, Pc, Pd = _mul_numerators(ya, yb, yc, yd, Qa, Qb, Qc, Qd)
-    else:
-        Pa, Pb, Pc, Pd = _mul_numerators(Qa, Qb, Qc, Qd, ya, yb, yc, yd)
-
+    Pa, Pb, Pc, Pd = _mul_numerators(y, q) if right else _mul_numerators(q, y)
     return xa - Pa, xb - Pb, xc - Pc, xd - Pd
 
 
@@ -438,7 +414,7 @@ def _pow_numerators(A: int, B: int, C: int, D: int, e: int, m: int) -> tuple[int
     while e:
         if e & 1:
             if started:
-                Ra, Rb, Rc, Rd = _mul_numerators(Ra, Rb, Rc, Rd, A, B, C, D)
+                Ra, Rb, Rc, Rd = _mul_numerators((Ra, Rb, Rc, Rd), (A, B, C, D))
                 if m:
                     Ra, Rb, Rc, Rd = _residue_numerators(Ra, Rb, Rc, Rd, m)
             else:
@@ -447,7 +423,7 @@ def _pow_numerators(A: int, B: int, C: int, D: int, e: int, m: int) -> tuple[int
 
         e >>= 1
         if e:
-            A, B, C, D = _mul_numerators(A, B, C, D, A, B, C, D)
+            A, B, C, D = _mul_numerators((A, B, C, D), (A, B, C, D))
             if m:
                 A, B, C, D = _residue_numerators(A, B, C, D, m)
 
@@ -690,7 +666,7 @@ class hurwitzint:
 
     def __mul__(self, other: hurwitzint | int | float) -> hurwitzint:
         if isinstance(other, hurwitzint):
-            P, Q, R, S = _mul_numerators(self._a, self._b, self._c, self._d, other._a, other._b, other._c, other._d)
+            P, Q, R, S = _mul_numerators(self._parts, other._parts)
             return self._make(P, Q, R, S)
 
         if isinstance(other, (int, float)):
@@ -939,14 +915,9 @@ class hurwitzint:
         if n == 0:
             raise ZeroDivisionError
 
-        A, B, C, D = self._a, self._b, self._c, self._d
-        E, F, G, H = divisor._a, divisor._b, divisor._c, divisor._d
-
-        # Conjugating the divisor just flips the signs of its i, j and k parts
-        if right:
-            Ua, Ub, Uc, Ud = _mul_numerators(E, -F, -G, -H, A, B, C, D)
-        else:
-            Ua, Ub, Uc, Ud = _mul_numerators(A, B, C, D, E, -F, -G, -H)
+        x = self._parts
+        conjugate = (divisor._a, -divisor._b, -divisor._c, -divisor._d)
+        Ua, Ub, Uc, Ud = _mul_numerators(conjugate, x) if right else _mul_numerators(x, conjugate)
 
         if Ua % n or Ub % n or Uc % n or Ud % n:
             return None
@@ -1545,9 +1516,9 @@ class hurwitzint:
                 continue
 
             if right:
-                Pa, Pb, Pc, Pd = _mul_numerators(A, B, C, D, E, F, G, H)
+                Pa, Pb, Pc, Pd = _mul_numerators(self._parts, u._parts)
             else:
-                Pa, Pb, Pc, Pd = _mul_numerators(E, F, G, H, A, B, C, D)
+                Pa, Pb, Pc, Pd = _mul_numerators(u._parts, self._parts)
 
             # Compare the numerator tuples (Pa, Pb, Pc, Pd) > (Ba, Bb, Bc, Bd) one part at a time,
             #   since mypyc compiles a tuple comparison into a slow generic one
