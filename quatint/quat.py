@@ -183,6 +183,9 @@ def _mul(x: int, y: int) -> int:
     return x * y
 
 
+_Parts = tuple[int, int, int, int]
+
+
 def _nearest_by_parity(U: int, n: int) -> tuple[int, int, int, int]:
     """
     Return the even integer nearest U/n with its distance from U/n, then the odd one with its distance (n > 0).
@@ -612,15 +615,14 @@ class hurwitzint:
         """Numerator of the k part (which is d / 2)"""
         return self._d
 
-    # region constructors / conversions
+    @property
+    def _parts(self) -> _Parts:
+        return self._a, self._b, self._c, self._d
+
     @staticmethod
     def _make(A: int, B: int, C: int, D: int) -> hurwitzint:
         """Construct a hurwitzint from its numerators, as every arithmetic result (and every unpickled one) is."""
-        # By the class's own name, mypyc calls the native constructor directly. Through cls it was a generic Python
-        #   call, which parsed the arguments (matching half up by name) before getting there, and that was about half
-        #   of what a + b cost. A compiled hurwitzint can't be subclassed anyway.
         return hurwitzint(A, B, C, D, half=True)
-    # endregion
 
     @property
     def is_real(self) -> bool:
@@ -1095,7 +1097,7 @@ class hurwitzint:
         return float(self._a // 2)
 
     def __iter__(self) -> Iterator[int]:
-        return iter((self._a, self._b, self._c, self._d))
+        return iter(self._parts)
 
     def __len__(self) -> int:
         return 4
@@ -1106,19 +1108,7 @@ class hurwitzint:
         if not isinstance(idx, int):
             raise TypeError(f"hurwitzint indices must be integers, not {type(idx).__name__}")
 
-        # A negative index counts back from the end, as with a tuple
-        if idx < 0:
-            idx += 4
-
-        if idx == 0:
-            return self._a
-        if idx == 1:
-            return self._b
-        if idx == 2:
-            return self._c
-        if idx == 3:
-            return self._d
-        raise IndexError("hurwitzint index out of range (valid: -4..3)")
+        return self._parts[idx]
 
     def __eq__(self, other: object) -> bool:
         if isinstance(other, hurwitzint):
@@ -1152,13 +1142,13 @@ class hurwitzint:
         if self.is_real:
             return hash(self._a // 2)
 
-        return hash((self._a, self._b, self._c, self._d))
+        return hash(self._parts)
 
     def __reduce__(self) -> tuple:
         # Pickle as the numerators. Without this, pickling only works at protocol 2 and up: at 0 and 1, copyreg can
         #   rebuild neither a class with __slots__ (pure Python) nor a mypyc native class.
         # Every pickle names hurwitzint._make, so renaming it after a release would break the pickles saved before
-        return hurwitzint._make, (self._a, self._b, self._c, self._d)
+        return hurwitzint._make, self._parts
 
     def __copy__(self) -> hurwitzint:
         # A hurwitzint never changes, so its copy can be itself, as for an int or a Fraction (and like +x)
@@ -1175,7 +1165,7 @@ class hurwitzint:
             den = None
         else:
             # Otherwise show numerator form "(...)/2".
-            ra, rb, rc, rd = self._a, self._b, self._c, self._d
+            ra, rb, rc, rd = self._parts
             den = 2
 
         # Special-case: only time we omit parentheses is when den is None and
@@ -1513,7 +1503,7 @@ class hurwitzint:
         Returns:
             int: Computed content value.
         """
-        A, B, C, D = self._a, self._b, self._c, self._d
+        A, B, C, D = self._parts
         g = gcd(A, B, C, D)  # Never negative, whatever the signs, and 0 only for self = 0
         if g == 0:
             return 0
