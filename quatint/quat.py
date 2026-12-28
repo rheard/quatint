@@ -184,6 +184,7 @@ def _mul(x: int, y: int) -> int:
 
 
 _Parts = tuple[int, int, int, int]
+_ZERO: Final[_Parts] = (0, 0, 0, 0)
 
 
 def _nearest_by_parity(U: int, n: int) -> tuple[int, int, int, int]:
@@ -237,34 +238,24 @@ def _square_numerators(x: _Parts) -> _Parts:
     return real, _mul(A, B), _mul(A, C), _mul(A, D)
 
 
-def _divmod_numerators(A: int, B: int, C: int, D: int, E: int, F: int, G: int, H: int, n: int,
-                       *,
-                       right: bool,
-                       canonical: bool = True) -> tuple[int, int, int, int, int, int, int, int]:
+def _divmod_numerators(x: _Parts, y: _Parts, *, right: bool, canonical: bool = True) -> tuple[_Parts, _Parts]:
     """
-    Nearest-lattice division of x = (A+Bi+Cj+Dk)/2 by y = (E+Fi+Gj+Hk)/2 (with n = N(y) > 0), all as numerators.
+    Divide x by nonzero y, with the quotient on the right if requested.
 
-    Chooses the Hurwitz integer q that leaves the remainder r = x - q*y (or x - y*q if right) of least norm. With U the
-        numerators of x * conj(y) (or conj(y) * x if right), r * conj(y) == x * conj(y) - n*q, so that means minimizing
-            sum_i (Ui - n*Qi)^2
-        over numerators Qi that share one parity. Each parity's parts are independent, so _nearest_by_parity picks
-        each one, and the parity with the smaller sum wins.
+    For x = q*y + r, multiplying by conj(y) gives x*conj(y) = q*N(y) + r*conj(y).
+        So minimizing N(r) means rounding each part of x*conj(y) / N(y) to the nearest
+        numerator of a fixed parity, then choosing the better parity. For x = y*q + r
+        the same argument works with conj(y) on the left.
 
-    When several q leave a remainder of that least norm, this takes the one whose remainder has the largest numerator
-        tuple (see _tied_division). That only depends on the remainders, which are the same for every x
-        congruent modulo the multiples of y (x + h*y has the same ones, from q + h), so x % y is the same for all of
-        them too. For an integer y, that makes x % y the canonical residue that pow(x, e, y) and inv_mod give.
-        With canonical=False it takes any of them, for the gcds: Euclid's algorithm only needs a remainder that small,
-        and ties are common in the small divisions near its end, which factorization runs a lot of.
-
-    This is the hot path under division, every gcd and every factorization step, so it works on plain ints: under
-        mypyc a hurwitzint for each intermediate value costs more than the arithmetic does. For the same reason it
-        avoids closures, lambdas and star-args, which mypyc compiles to slow generic Python calls.
+    Break ties by the largest remainder tuple. Adding a multiple of y shifts the quotients
+        but preserves all candidate remainders, so congruent dividends give the same remainder.
+        Euclid's algorithm can skip this step with canonical=False.
 
     Returns:
-        tuple: The numerators of the quotient q, then those of the remainder, x - q*y (or x - y*q if right).
+        tuple: Quotient and remainder in numerator units.
     """
-    x, y = (A, B, C, D), (E, F, G, H)
+    E, F, G, H = y
+    n = (_mul(E, E) + _mul(F, F) + _mul(G, G) + _mul(H, H)) >> 2
     conjugate = (E, -F, -G, -H)
     Ua, Ub, Uc, Ud = _mul_numerators(conjugate, x) if right else _mul_numerators(x, conjugate)
 
@@ -294,21 +285,21 @@ def _divmod_numerators(A: int, B: int, C: int, D: int, E: int, F: int, G: int, H
                               (Oa, Ob, Oc, Od), (dOa, dOb, dOc, dOd), n,
                               use_even=even_sum <= two_n, use_odd=even_sum >= two_n, right=right)
 
-    Ra, Rb, Rc, Rd = _sub_mul_numerators(x, (Qa, Qb, Qc, Qd), y, right=right)
-    return Qa, Qb, Qc, Qd, Ra, Rb, Rc, Rd
+    q = (Qa, Qb, Qc, Qd)
+    return q, _sub_mul_numerators(x, q, y, right=right)
 
 
-def _tied_division(x: tuple[int, int, int, int],
-                   y: tuple[int, int, int, int],
-                   even: tuple[int, int, int, int],
-                   even_distances: tuple[int, int, int, int],
-                   odd: tuple[int, int, int, int],
-                   odd_distances: tuple[int, int, int, int],
+def _tied_division(x: _Parts,
+                   y: _Parts,
+                   even: _Parts,
+                   even_distances: _Parts,
+                   odd: _Parts,
+                   odd_distances: _Parts,
                    n: int,
                    *,
                    use_even: bool,
                    use_odd: bool,
-                   right: bool) -> tuple[int, int, int, int, int, int, int, int]:
+                   right: bool) -> tuple[_Parts, _Parts]:
     """
     Finish _divmod_numerators when several quotients leave a remainder of the least norm, by taking the one whose
         remainder has the largest numerator tuple, as _canonical_associate takes the largest associate.
@@ -362,7 +353,7 @@ def _tied_division(x: tuple[int, int, int, int],
 
             mask = (mask - 1) & tied
 
-    return Qa, Qb, Qc, Qd, Ra, Rb, Rc, Rd
+    return (Qa, Qb, Qc, Qd), (Ra, Rb, Rc, Rd)
 
 
 def _sub_mul_numerators(x: _Parts, q: _Parts, y: _Parts, *, right: bool) -> _Parts:
@@ -728,13 +719,10 @@ class hurwitzint:
         Returns:
             tuple: The quotient and remainder.
         """
-        E, F, G, H = divisor._a, divisor._b, divisor._c, divisor._d
-        if not (F or G or H):
-            return self._integer_division(E // 2)
+        if divisor.is_real:
+            return self._integer_division(divisor._a // 2)
 
-        # Off the real axis, the norm is never 0
-        Qa, Qb, Qc, Qd, Ra, Rb, Rc, Rd = _divmod_numerators(self._a, self._b, self._c, self._d, E, F, G, H,
-                                                            abs(divisor), right=right)
+        (Qa, Qb, Qc, Qd), (Ra, Rb, Rc, Rd) = _divmod_numerators(self._parts, divisor._parts, right=right)
         return self._make(Qa, Qb, Qc, Qd), self._make(Ra, Rb, Rc, Rd)
 
     def _integer_division(self, m: int) -> tuple[hurwitzint, hurwitzint]:
@@ -800,10 +788,7 @@ class hurwitzint:
         return self.__floordiv__(other)
 
     def __rtruediv__(self, other: int | float) -> hurwitzint:
-        if isinstance(other, (int, float)):
-            return hurwitzint(other).__truediv__(self)
-
-        return NotImplemented
+        return self.__rfloordiv__(other)
 
     def __floordiv__(self, other: hurwitzint | int | float) -> hurwitzint:
         # Not divmod(self, other), so an unsupported other gets its own __rfloordiv__ and a TypeError naming //.
@@ -1216,27 +1201,16 @@ class hurwitzint:
 
         Returns:
             hurwitzint: The gcd.
-
-        Raises:
-            TypeError: If other is an unsupported type.
         """
-        if isinstance(other, (int, float)):
-            other = hurwitzint(other)
-
-        if not isinstance(other, hurwitzint):
-            raise TypeError(f"Unable to divide hurwitzint and type {type(other)}")
-
+        other = _to_hurwitzint(other, "gcd")
         if not self:
             return other
 
-        A, B, C, D = self._a, self._b, self._c, self._d
-        E, F, G, H = other._a, other._b, other._c, other._d
-        while E or F or G or H:
-            n = (_mul(E, E) + _mul(F, F) + _mul(G, G) + _mul(H, H)) >> 2
-            _, _, _, _, Ra, Rb, Rc, Rd = _divmod_numerators(A, B, C, D, E, F, G, H, n, right=right, canonical=False)
-            A, B, C, D, E, F, G, H = E, F, G, H, Ra, Rb, Rc, Rd
+        x, y = self._parts, other._parts
+        while y != _ZERO:
+            x, y = y, _divmod_numerators(x, y, right=right, canonical=False)[1]
 
-        return self._make(A, B, C, D)
+        return self._make(x[0], x[1], x[2], x[3])
 
     def _xgcd(self,
               other: hurwitzint | int | float,
@@ -1255,34 +1229,20 @@ class hurwitzint:
 
         Returns:
             tuple: (g, s, t), with s*self + t*other == g, or with right=True, self*s + other*t == g.
-
-        Raises:
-            TypeError: If other is an unsupported type.
         """
-        if isinstance(other, (int, float)):
-            other = hurwitzint(other)
-
-        if not isinstance(other, hurwitzint):
-            raise TypeError(f"unsupported type for xgcd: {type(other).__name__!r}")
-
-        A, B, C, D = self._a, self._b, self._c, self._d
-        E, F, G, H = other._a, other._b, other._c, other._d
-
-        # The coefficients of A..D and of E..H, as numerators
-        s0, t0 = (2, 0, 0, 0), (0, 0, 0, 0)
-        s1, t1 = (0, 0, 0, 0), (2, 0, 0, 0)
-        while E or F or G or H:
-            n = (_mul(E, E) + _mul(F, F) + _mul(G, G) + _mul(H, H)) >> 2
-            Qa, Qb, Qc, Qd, Ra, Rb, Rc, Rd = _divmod_numerators(A, B, C, D, E, F, G, H, n, right=right, canonical=False)
-            q = (Qa, Qb, Qc, Qd)
-
-            A, B, C, D, E, F, G, H = E, F, G, H, Ra, Rb, Rc, Rd
+        other = _to_hurwitzint(other, "xgcd")
+        x, y = self._parts, other._parts
+        s0, t0 = (2, 0, 0, 0), _ZERO
+        s1, t1 = _ZERO, (2, 0, 0, 0)
+        while y != _ZERO:
+            q, r = _divmod_numerators(x, y, right=right, canonical=False)
+            x, y = y, r
             s0, s1 = s1, _sub_mul_numerators(s0, q, s1, right=right)
             t0, t1 = t1, _sub_mul_numerators(t0, q, t1, right=right)
 
-        sa, sb, sc, sd = s0
-        ta, tb, tc, td = t0
-        return self._make(A, B, C, D), self._make(sa, sb, sc, sd), self._make(ta, tb, tc, td)
+        return (self._make(x[0], x[1], x[2], x[3]),
+                self._make(s0[0], s0[1], s0[2], s0[3]),
+                self._make(t0[0], t0[1], t0[2], t0[3]))
 
     def gcd_right(self,
                   other: hurwitzint | int | float,
