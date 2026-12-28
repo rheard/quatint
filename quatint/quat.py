@@ -187,6 +187,22 @@ _Parts = tuple[int, int, int, int]
 _ZERO: Final[_Parts] = (0, 0, 0, 0)
 
 
+def _basis_products(x: _Parts, *, right: bool) -> tuple[_Parts, _Parts, _Parts, _Parts]:
+    """Multiply x by 1, i, j, k on the requested side."""
+    a, b, c, d = x
+    if right:
+        return x, (-b, a, d, -c), (-c, -d, a, b), (-d, c, -b, a)
+    return x, (-b, a, -d, c), (-c, d, a, -b), (-d, -c, b, a)
+
+
+def _positive_axis(x: _Parts) -> tuple[_Parts, int]:
+    """Return the larger of x and -x in numerator order, and the sign that gives it."""
+    a, b, c, d = x
+    if (a or b or c or d) < 0:
+        return (-a, -b, -c, -d), -1
+    return x, 1
+
+
 def _nearest_by_parity(U: int, n: int) -> tuple[int, int, int, int]:
     """
     Return the even integer nearest U/n with its distance from U/n, then the odd one with its distance (n > 0).
@@ -1435,49 +1451,38 @@ class hurwitzint:
             The canonical one has the largest numerator tuple: the largest real part, with ties going to the
             largest i, then j, then k part. So for example a nonzero integer always comes out positive.
 
-        The candidates are compared as plain int numerators (see _mul_numerators), so the only hurwitzint this
-            builds is the answer. (The 24 associates of a nonzero value all differ, so the largest one is unique.)
+        Multiplying by 1, i, j and k gives four signed permutations of the parts. The eight whole units give
+            those and their negatives. Each half unit gives half their sum with independent signs. Since adding
+            the same tuple preserves lexicographic order, the best half unit takes the better sign for each
+            permutation separately, even when its real part vanishes.
 
         Returns:
              tuple: (p_canon, u) such that p_canon = p*u (direction="right") or p_canon = u*p (direction="left").
         """
-        A, B, C, D = self._a, self._b, self._c, self._d
-        right = direction == "right"
+        axes = _basis_products(self._parts, right=direction == "right")
+        one, e = _positive_axis(axes[0])
+        i, f = _positive_axis(axes[1])
+        j, g = _positive_axis(axes[2])
+        k, h = _positive_axis(axes[3])
 
-        # Every candidate's real part is at least -(|A| + |B| + |C| + |D|), so the first candidate always beats this
-        Ba = -(abs(A) + abs(B) + abs(C) + abs(D)) - 1
-        Bb = Bc = Bd = 0
-        best_u = hurwitzint.UNITS[0]
-        for u in hurwitzint.UNITS:
-            E, F, G, H = u._a, u._b, u._c, u._d
+        half = ((one[0] + i[0] + j[0] + k[0]) >> 1,
+                (one[1] + i[1] + j[1] + k[1]) >> 1,
+                (one[2] + i[2] + j[2] + k[2]) >> 1,
+                (one[3] + i[3] + j[3] + k[3]) >> 1)
+        best = max(one, i, j, k, half)
+        if best == half:
+            unit = self._make(e, f, g, h)
+        elif best == one:
+            unit = self._make(e + e, 0, 0, 0)
+        elif best == i:
+            unit = self._make(0, f + f, 0, 0)
+        elif best == j:
+            unit = self._make(0, 0, g + g, 0)
+        else:
+            unit = self._make(0, 0, 0, h + h)
 
-            # The real part is the same for u*p as for p*u, and on its own it rules out most candidates,
-            #   so the rest of the product is only worked out for a real part at least as large as the best one's
-            real = (_mul(A, E) - _mul(B, F) - _mul(C, G) - _mul(D, H)) // 2
-            if real < Ba:
-                continue
-
-            if right:
-                Pa, Pb, Pc, Pd = _mul_numerators(self._parts, u._parts)
-            else:
-                Pa, Pb, Pc, Pd = _mul_numerators(u._parts, self._parts)
-
-            # Compare the numerator tuples (Pa, Pb, Pc, Pd) > (Ba, Bb, Bc, Bd) one part at a time,
-            #   since mypyc compiles a tuple comparison into a slow generic one
-            if Pa != Ba:
-                larger = Pa > Ba
-            elif Pb != Bb:
-                larger = Pb > Bb
-            elif Pc != Bc:
-                larger = Pc > Bc
-            else:
-                larger = Pd > Bd
-
-            if larger:
-                Ba, Bb, Bc, Bd = Pa, Pb, Pc, Pd
-                best_u = u
-
-        return self._make(Ba, Bb, Bc, Bd), best_u
+        a, b, c, d = best
+        return self._make(a, b, c, d), unit
 
     @classmethod
     def prime_of_norm(cls, p: int | float, *, direction: Literal["left", "right"] = "right") -> hurwitzint:

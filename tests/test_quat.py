@@ -1759,6 +1759,12 @@ class TestGcd(HurwitzIntTests):
             assert hurwitzint(a).gcd_right(b) == gcd(a, b)
             assert hurwitzint(a).gcd_left(b) == gcd(a, b)
 
+    def test_largest_associate(self):
+        """The gcd with zero picks the largest of all 24 associates, even when several real parts tie"""
+        for x in self.wide_search_values(2):
+            assert x.gcd_right(0) == max((u * x for u in hurwitzint.UNITS), key=tuple)
+            assert x.gcd_left(0) == max((x * u for u in hurwitzint.UNITS), key=tuple)
+
     def test_coprime_gcd_is_one(self):
         """Hurwitz integers with coprime norms share no factor, and their gcd comes out as exactly 1"""
         a = hurwitzint(1, 2, 3, 4)  # norm 30
