@@ -1387,22 +1387,21 @@ class TestNearestByParity:
 
     def test_matches_exact_rounding(self):
         """
-        For small and big values, each parity's integer is the one nearest u/n, at the distance given (times n), the
-            smaller one when two are as near, and a distance of n means exactly that tie
+        For each parity, pick the closest integer. On a tie, pick the larger one exactly when subtracting
+            the step increases the remainder, even if its first nonzero part is the last one.
         """
         values = (*range(-60, 61), 10**30 + 5, -(10**30) - 5, 2**64 + 1, -(2**64) - 1, 2**64, -(2**64))
         for n in (*range(1, 13), 2**64):
             for u in values:
                 t = Fraction(u, n)
-                even, even_distance, odd, odd_distance = quatint.quat._nearest_by_parity(u, n)
-                for q, distance, parity in ((even, even_distance, 0), (odd, odd_distance, 1)):
-                    # The integers of this parity on either side of t, with the smaller one on a tie
-                    below = floor(t) - (floor(t) - parity) % 2
-                    nearest = min((below, below + 2), key=lambda c, t=t: (abs(t - c), c))
-
-                    assert q == nearest
-                    assert distance == abs(u - n * q)
-                    assert (distance == n) == (t == below + 1)
+                for sign in (-1, 1):
+                    even, odd, d = quatint.quat._nearest_by_parity(u, n, (0, 0, 0, sign))
+                    for parity, q in enumerate((even, odd)):
+                        below = floor(t) - (floor(t) - parity) % 2
+                        nearest = min((below, below + 2), key=lambda c, t=t, s=sign: (abs(t - c), s * c))
+                        assert q == nearest
+                    assert d == abs(u - n * even)
+                    assert n - d == abs(u - n * odd)
 
 
 class TestMulHelper:

@@ -188,7 +188,7 @@ _ZERO: Final[_Parts] = (0, 0, 0, 0)
 
 
 def _basis_products(x: _Parts, *, right: bool) -> tuple[_Parts, _Parts, _Parts, _Parts]:
-    """Multiply x by 1, i, j, k on the requested side."""
+    """Multiply x by 1, i, j, k on the requested side. Both division and normalization use these directions."""
     a, b, c, d = x
     if right:
         return x, (-b, a, d, -c), (-c, -d, a, b), (-d, c, -b, a)
@@ -203,30 +203,27 @@ def _positive_axis(x: _Parts) -> tuple[_Parts, int]:
     return x, 1
 
 
-def _nearest_by_parity(U: int, n: int) -> tuple[int, int, int, int]:
+def _nearest_by_parity(U: int, n: int, step: _Parts) -> tuple[int, int, int]:
     """
-    Return the even integer nearest U/n with its distance from U/n, then the odd one with its distance (n > 0).
-
-    The distances are in units of 1/n, so they are the integers |U - n*Q|. With fl = U // n, U/n lies in [fl, fl + 1),
-        so the nearest integer of fl's parity is fl itself, and the nearest of the other parity is fl + 1, except when
-        U/n == fl exactly: then fl - 1 is just as near, both n away. That is the only way two can tie, so a distance of
-        n always means a tie, and then this returns the smaller one, fl - 1.
+    Find the even and odd integers nearest U/n. A step is the product subtracted from the remainder
+        when the quotient moves up by one whole unit along this axis.
 
     Returns:
-        tuple: (even integer, its distance, odd integer, its distance).
+        tuple: Nearest even integer, nearest odd integer and the even distance in units of 1/n.
     """
     fl = U // n
     rem = U - _mul(fl, n)
-    if fl & 1:
-        if rem:
-            return fl + 1, n - rem, fl, rem
 
-        return fl - 1, n, fl, 0
-
+    # If U/n is integral, fl - 1 and fl + 1 tie for the opposite parity. Take the larger one only
+    #   if subtracting step increases the remainder. The other coordinates cannot affect this choice.
     if rem:
-        return fl, rem, fl + 1, n - rem
-
-    return fl, 0, fl - 1, n
+        other = fl + 1
+    else:
+        a, b, c, d = step
+        other = fl + 1 if (a or b or c or d) < 0 else fl - 1
+    if fl & 1:
+        return other, fl, n - rem
+    return fl, other, rem
 
 
 def _mul_numerators(x: _Parts, y: _Parts) -> _Parts:
@@ -275,101 +272,31 @@ def _divmod_numerators(x: _Parts, y: _Parts, *, right: bool, canonical: bool = T
     conjugate = (E, -F, -G, -H)
     Ua, Ub, Uc, Ud = _mul_numerators(conjugate, x) if right else _mul_numerators(x, conjugate)
 
-    Ea, dEa, Oa, dOa = _nearest_by_parity(Ua, n)
-    Eb, dEb, Ob, dOb = _nearest_by_parity(Ub, n)
-    Ec, dEc, Oc, dOc = _nearest_by_parity(Uc, n)
-    Ed, dEd, Od, dOd = _nearest_by_parity(Ud, n)
-
-    # The even quotient leaves 4n*N(r) == sum(d^2) over its distances d, and the odd one sum((n - d)^2), since each
-    #   part's two distances add up to n. Their difference is 2n * (2n - sum(d)), so the even one leaves the smaller
-    #   remainder exactly when its distances add up to less than 2n, and the two tie at 2n
-    two_n = n + n
-    even_sum = dEa + dEb + dEc + dEd
-
-    # A distance of n is a part with two nearest numerators (see _nearest_by_parity), so when the parity that wins
-    #   outright has none, its quotient is the only one of least norm
-    if even_sum < two_n and dEa != n and dEb != n and dEc != n and dEd != n:
-        Qa, Qb, Qc, Qd = Ea, Eb, Ec, Ed
-    elif even_sum > two_n and dOa != n and dOb != n and dOc != n and dOd != n:
-        Qa, Qb, Qc, Qd = Oa, Ob, Oc, Od
-    elif not canonical:
-        # A tie, where any quotient of least norm will do
-        Qa, Qb, Qc, Qd = (Ea, Eb, Ec, Ed) if even_sum <= two_n else (Oa, Ob, Oc, Od)
+    if canonical:
+        one, i, j, k = _basis_products(y, right=right)
     else:
-        # A tie, where picking the remainder takes more work, which _tied_division does (giving the remainder too)
-        return _tied_division(x, y, (Ea, Eb, Ec, Ed), (dEa, dEb, dEc, dEd),
-                              (Oa, Ob, Oc, Od), (dOa, dOb, dOc, dOd), n,
-                              use_even=even_sum <= two_n, use_odd=even_sum >= two_n, right=right)
+        one = i = j = k = _ZERO  # A gcd can take either choice on a tie
 
-    q = (Qa, Qb, Qc, Qd)
-    return q, _sub_mul_numerators(x, q, y, right=right)
+    Ea, Oa, da = _nearest_by_parity(Ua, n, one)
+    Eb, Ob, db = _nearest_by_parity(Ub, n, i)
+    Ec, Oc, dc = _nearest_by_parity(Uc, n, j)
+    Ed, Od, dd = _nearest_by_parity(Ud, n, k)
 
+    # For each even distance d the odd distance is n - d. Comparing the sums of their squares
+    #   reduces to comparing the sum of the even distances with 2n.
+    even_sum = da + db + dc + dd
+    two_n = n + n
+    even, odd = (Ea, Eb, Ec, Ed), (Oa, Ob, Oc, Od)
+    q = even if even_sum <= two_n else odd
+    r = _sub_mul_numerators(x, q, y, right=right)
 
-def _tied_division(x: _Parts,
-                   y: _Parts,
-                   even: _Parts,
-                   even_distances: _Parts,
-                   odd: _Parts,
-                   odd_distances: _Parts,
-                   n: int,
-                   *,
-                   use_even: bool,
-                   use_odd: bool,
-                   right: bool) -> tuple[_Parts, _Parts]:
-    """
-    Finish _divmod_numerators when several quotients leave a remainder of the least norm, by taking the one whose
-        remainder has the largest numerator tuple, as _canonical_associate takes the largest associate.
+    # Ties within each parity are already settled. Only a tie between parities needs a second product.
+    if canonical and even_sum == two_n:
+        other = _sub_mul_numerators(x, odd, y, right=right)
+        if other > r:
+            return odd, other
 
-    It has to be a rule about the remainder for x % y to be the same for every x congruent modulo the multiples of y:
-        x + h*y shifts every quotient by h, and leaves the remainders as they were.
-
-    The candidates are the quotient of each parity that leaves the least norm (use_even and use_odd), from
-        _nearest_by_parity, where each part that ties (its distance is n) takes either nearest numerator: the one given,
-        or the one 2 above.
-
-    Returns:
-        tuple: The numerators of the quotient, then those of its remainder.
-    """
-    found = False
-    Qa = Qb = Qc = Qd = Ra = Rb = Rc = Rd = 0
-    for parity in range(2):  # Not over (0, 1), which mypyc iterates as a generic Python object
-        if not (use_odd if parity else use_even):
-            continue
-
-        qa, qb, qc, qd = odd if parity else even
-        da, db, dc, dd = odd_distances if parity else even_distances
-
-        # The parts that tie, as bits, and then every subset of them (each mask, from all of them down to none, moves
-        #   its parts to their other nearest numerator, 2 above)
-        tied = (1 if da == n else 0) | (2 if db == n else 0) | (4 if dc == n else 0) | (8 if dd == n else 0)
-        mask = tied
-        while True:
-            q = (qa + 2 * (mask & 1), qb + (mask & 2), qc + ((mask & 4) >> 1), qd + ((mask & 8) >> 2))
-            ra, rb, rc, rd = _sub_mul_numerators(x, q, y, right=right)
-
-            # One part at a time, since mypyc compiles a tuple comparison into a slow generic one
-            if not found:
-                larger = True
-            elif ra != Ra:
-                larger = ra > Ra
-            elif rb != Rb:
-                larger = rb > Rb
-            elif rc != Rc:
-                larger = rc > Rc
-            else:
-                larger = rd > Rd
-
-            if larger:
-                found = True
-                Qa, Qb, Qc, Qd = q
-                Ra, Rb, Rc, Rd = ra, rb, rc, rd
-
-            if not mask:
-                break
-
-            mask = (mask - 1) & tied
-
-    return (Qa, Qb, Qc, Qd), (Ra, Rb, Rc, Rd)
+    return q, r
 
 
 def _sub_mul_numerators(x: _Parts, q: _Parts, y: _Parts, *, right: bool) -> _Parts:
