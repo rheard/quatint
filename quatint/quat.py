@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from bisect import bisect_left
 from dataclasses import dataclass
+from itertools import product
 from math import gcd, prod
 from typing import ClassVar, Final, Iterable, Iterator, Literal
 
@@ -1740,34 +1741,15 @@ class hurwitzint:
 _COMPILED: Final = hasattr(hurwitzint, "__mypyc_attrs__")
 
 
-if not hurwitzint.UNITS:
-    def units() -> list[hurwitzint]:
-        """All the unit directions from the origin"""
-        # ±1, ±i, ±j, ±k, and (±1±i±j±k)/2 (16 of them).
-        out: list[hurwitzint] = []
+def units() -> list[hurwitzint]:
+    """The eight signed basis elements and the sixteen half units."""
+    basis = (hurwitzint(1), hurwitzint(0, 1), hurwitzint(0, 0, 1), hurwitzint(0, 0, 0, 1))
+    out = [u for x in basis for u in (x, -x)]
+    out.extend(hurwitzint(a, b, c, d, half=True) for a, b, c, d in product((-1, 1), repeat=4))
+    return sorted(out, key=tuple)
 
-        one = hurwitzint(1, 0, 0, 0)
-        i = hurwitzint(0, 1, 0, 0)
-        j = hurwitzint(0, 0, 1, 0)
-        k = hurwitzint(0, 0, 0, 1)
 
-        for s in (-1, 1):
-            out.extend([s * one, s * i, s * j, s * k])
-
-        # 16 half-units
-        out.extend([
-            hurwitzint(a, b, c, d, half=True)
-            for a in (-1, 1)
-            for b in (-1, 1)
-            for c in (-1, 1)
-            for d in (-1, 1)
-        ])
-
-        # Optional:
-        out.sort(key=tuple)
-        return out
-
-    hurwitzint.UNITS = units()
+hurwitzint.UNITS = units()
 
 
 def _to_hurwitzint(n: hurwitzint | int | float, name: str) -> hurwitzint:
