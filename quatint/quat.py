@@ -581,13 +581,12 @@ class hurwitzint:
         d0 = d if type(d) is int else _part_to_int(d)
 
         if not half:
-            a0 *= 2
-            b0 *= 2
-            c0 *= 2
-            d0 *= 2
-
-        # All four must have the same parity.
-        if ((a0 ^ b0) & 1) or ((a0 ^ c0) & 1) or ((a0 ^ d0) & 1):
+            # Doubling makes every numerator even. Addition stays fast for negative parts too (see _mul).
+            a0 += a0
+            b0 += b0
+            c0 += c0
+            d0 += d0
+        elif ((a0 ^ b0) & 1) or ((a0 ^ c0) & 1) or ((a0 ^ d0) & 1):
             raise ValueError("For Hurwitz integers, a,b,c,d must all have the same parity")
 
         self._a, self._b, self._c, self._d = a0, b0, c0, d0
@@ -625,7 +624,7 @@ class hurwitzint:
     @property
     def is_lipschitz(self) -> bool:
         """True iff all components are integers (i.e., all numerators even)."""
-        return ((self._a | self._b | self._c | self._d) & 1) == 0
+        return self._a & 1 == 0  # All four have the same parity
 
     @property
     def den(self) -> int:
