@@ -369,7 +369,9 @@ class TestConversions(HurwitzIntTests):
 
     def test_non_real_values_raise(self):
         """Anything with an i, j or k part (so every half-integer) equals no Python number, so converting raises"""
-        for x in (hurwitzint(0, 1, 0, 0), hurwitzint(3, 0, 0, -1), hurwitzint(1, 1, 1, 1, half=True)):
+        # Formatting the last value can exceed Python's limit on decimal digits before the TypeError is raised.
+        for x in (hurwitzint(0, 1, 0, 0), hurwitzint(3, 0, 0, -1), hurwitzint(1, 1, 1, 1, half=True),
+                  hurwitzint(10**5000, 1)):
             for convert in (int, float, complex, operator.index):
                 with pytest.raises(TypeError, match="not real"):
                     convert(x)
@@ -2109,7 +2111,8 @@ class TestInvMod(HurwitzIntTests):
 
     def test_not_invertible(self):
         """There is no inverse when N(x) shares a factor with the modulus, as for 0, or 1+i mod 2"""
-        for x, m in ((hurwitzint(0), 5), (hurwitzint(1, 1, 0, 0), 2), (hurwitzint(3), 6), (hurwitzint(1, 2, 3, 4), 10)):
+        for x, m in ((hurwitzint(0), 5), (hurwitzint(1, 1, 0, 0), 2), (hurwitzint(3), 6),
+                     (hurwitzint(1, 2, 3, 4), 10), (hurwitzint(10**5000), 2)):
             with pytest.raises(ValueError, match="not invertible mod"):
                 x.inv_mod(m)
 
@@ -2127,7 +2130,7 @@ class TestInvMod(HurwitzIntTests):
             with pytest.raises(ZeroDivisionError):
                 x.inv_mod(zero)
 
-        for mod in (hurwitzint(1, 1, 0, 0), hurwitzint(3, 1, 1, 1, half=True)):
+        for mod in (hurwitzint(1, 1, 0, 0), hurwitzint(3, 1, 1, 1, half=True), hurwitzint(10**5000, 1)):
             with pytest.raises(ValueError, match="integer modulus"):
                 x.inv_mod(mod)
 

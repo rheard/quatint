@@ -1060,7 +1060,7 @@ class hurwitzint:
             TypeError: If self has an i, j or k part, so that no int equals it.
         """
         if self._b or self._c or self._d:
-            raise TypeError(f"cannot convert {self!r} to int, since it is not real")
+            raise TypeError("cannot convert a hurwitzint to int when it is not real")
 
         return self._a // 2
 
@@ -1075,7 +1075,7 @@ class hurwitzint:
             TypeError: If self has an i, j or k part, so that no float equals it.
         """
         if self._b or self._c or self._d:
-            raise TypeError(f"cannot convert {self!r} to float, since it is not real")
+            raise TypeError("cannot convert a hurwitzint to float when it is not real")
 
         return float(self._a // 2)
 
@@ -1422,7 +1422,7 @@ class hurwitzint:
         """
         if isinstance(mod, hurwitzint):
             if mod._b or mod._c or mod._d:
-                raise ValueError(f"{name} needs an integer modulus, not {mod!r}")
+                raise ValueError(f"{name} needs an integer modulus")
 
             m = mod._a // 2
         elif isinstance(mod, (int, float)):
@@ -1460,7 +1460,7 @@ class hurwitzint:
         m = self._modulus(mod, "inv_mod")
         n = abs(self)
         if gcd(n, m) != 1:
-            raise ValueError(f"{self!r} is not invertible mod {m}, since its norm {n} shares a factor with it")
+            raise ValueError("value is not invertible modulo this integer because its norm shares a factor with it")
 
         # conj(self) * k, as numerators
         k = pow(n, -1, m)
