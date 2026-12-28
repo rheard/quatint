@@ -71,6 +71,20 @@ h = hurwitzint(1, 3, 5, 7, half=True)
 print(h)  # (1+3i+5j+7k)/2
 ```
 
+### Real and pure quaternions
+
+`x.is_real` tells you whether `x` has no imaginary part. In the Hurwitz order that makes it an ordinary integer, so `int(x)` is exact.
+    A **pure** quaternion has zero real part. Conjugation negates it, so its square is the negative of its norm.
+    Zero is both real and pure.
+
+```python
+from quatint import hurwitzint
+
+v = hurwitzint(0, 2, -3, 4)
+assert v.is_pure and v.conjugate() == -v
+assert (v**2).is_real and int(v**2) == -abs(v) == -29
+```
+
 ### Division (left-quotient)
 
 `divmod(a, b)` defines quotient on the **left**:
@@ -352,6 +366,8 @@ The public components `a`, `b`, `c` and `d` are read-only in both builds. You ca
 * `hurwitzint(a=0, b=0, c=0, d=0, *, half=False)`
 * `h.a`, `h.b`, `h.c`, `h.d` / `list(h)` / `h[0]` to `h[3]` → the numerators over 2, so `hurwitzint(1, 2, 3, 4).a == 2`
 * `h.is_lipschitz` → whether every part is whole; `h.split_lipschitz()` → `(whole, half_unit)` with `h == whole + half_unit` (`half_unit` is `None` for a Lipschitz `h`)
+* `h.is_real` → whether the i, j and k parts are all zero
+* `h.is_pure` → whether the real part is zero
 * `hurwitzint.conjugate()`
 * `hurwitzint.UNITS` → the 24 units; `h.is_unit` → whether `h` is one of them
 * `~u` / `u.inverse()` → the inverse of a unit `u` (its conjugate), or `ValueError` for anything else

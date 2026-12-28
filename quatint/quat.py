@@ -623,6 +623,16 @@ class hurwitzint:
     # endregion
 
     @property
+    def is_real(self) -> bool:
+        """Whether this value is an integer, so int(self) is exact."""
+        return self._b == 0 and self._c == 0 and self._d == 0
+
+    @property
+    def is_pure(self) -> bool:
+        """Whether the real part is zero, so self**2 == -abs(self)."""
+        return self._a == 0
+
+    @property
     def is_lipschitz(self) -> bool:
         """True iff all components are integers (i.e., all numerators even)."""
         return self._a & 1 == 0  # All four have the same parity
@@ -1064,7 +1074,7 @@ class hurwitzint:
         Raises:
             TypeError: If self has an i, j or k part, so that no int equals it.
         """
-        if self._b or self._c or self._d:
+        if not self.is_real:
             raise TypeError("cannot convert a hurwitzint to int when it is not real")
 
         return self._a // 2
@@ -1079,7 +1089,7 @@ class hurwitzint:
         Raises:
             TypeError: If self has an i, j or k part, so that no float equals it.
         """
-        if self._b or self._c or self._d:
+        if not self.is_real:
             raise TypeError("cannot convert a hurwitzint to float when it is not real")
 
         return float(self._a // 2)
@@ -1118,7 +1128,7 @@ class hurwitzint:
         # Python numbers compare exactly (unlike arithmetic, which truncates floats with int()), since anything equal
         #   has to hash the same too (see __hash__). A complex off the real axis is never equal.
         if isinstance(other, int):
-            return self._b == 0 and self._c == 0 and self._d == 0 and self._a == 2 * other
+            return self.is_real and self._a == 2 * other
 
         # A float has a branch of its own, since it doesn't need .real and .imag. Compiled, they cost next to nothing,
         #   but in pure Python they make comparing with a float 20-45% slower.
@@ -1126,20 +1136,20 @@ class hurwitzint:
             if not other.is_integer():
                 return False
 
-            return self._b == 0 and self._c == 0 and self._d == 0 and self._a == 2 * int(other)
+            return self.is_real and self._a == 2 * int(other)
 
         if isinstance(other, complex):
             real, imag = other.real, other.imag
             if imag or not real.is_integer():
                 return False
 
-            return self._b == 0 and self._c == 0 and self._d == 0 and self._a == 2 * int(real)
+            return self.is_real and self._a == 2 * int(real)
 
         return False
 
     def __hash__(self) -> int:
         # Equal objects must hash the same, so a real value hashes like the int it equals (see __eq__)
-        if self._b == 0 and self._c == 0 and self._d == 0:
+        if self.is_real:
             return hash(self._a // 2)
 
         return hash((self._a, self._b, self._c, self._d))
@@ -1426,7 +1436,7 @@ class hurwitzint:
             ZeroDivisionError: If mod is 0.
         """
         if isinstance(mod, hurwitzint):
-            if mod._b or mod._c or mod._d:
+            if not mod.is_real:
                 raise ValueError(f"{name} needs an integer modulus")
 
             m = mod._a // 2

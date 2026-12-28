@@ -461,6 +461,16 @@ class TestComponents(HurwitzIntTests):
         assert hurwitzint(1, 2, 3, 4).is_lipschitz
         assert not hurwitzint(1, 1, 1, 1, half=True).is_lipschitz
 
+    def test_real_and_pure(self):
+        """Conjugation fixes exactly the real quaternions and negates exactly the pure ones, including zero"""
+        for x in self.wide_search_values(2):
+            assert x.is_real == (x == x.conjugate())
+            assert x.is_pure == (x == -x.conjugate())
+            if x.is_real:
+                assert int(x) == x
+            if x.is_pure:
+                assert x**2 == -abs(x)
+
 
 class TestAdd(HurwitzIntTests):
     """Tests for __add__"""
