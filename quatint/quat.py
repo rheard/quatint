@@ -1462,9 +1462,7 @@ class hurwitzint:
         """
         The factorization shared by factor_right_detail and factor_left_detail, which differ in one thing: the side.
 
-        direction="right" peels each prime off the right of what is left, as its canonical right divisor of that norm
-            (gcd_right), dividing it off with divmod. direction="left" peels it off the left instead, as its canonical
-            left divisor (gcd_left), dividing it off with rdivmod.
+        Each prime is the canonical divisor of its norm on the requested side. Divide it off exactly.
 
         Returns:
             NonCommutativeFactorization: The factorization.
@@ -1486,15 +1484,15 @@ class hurwitzint:
 
         primes: list[hurwitzint] = []
         # Largest norm first, since the primes come off the end and get reversed below
-        for p in sorted(nf.keys(), reverse=True):
+        for p in sorted(nf, reverse=True):
             for _ in range(nf[p]):
                 pi = q.gcd_right(p) if right else q.gcd_left(p)
                 if abs(pi) != p:
                     raise ArithmeticError(f"Failed to extract {direction} prime for {p=}")
 
                 # q = qq * pi on the right, or q = pi * qq on the left
-                qq, rr = divmod(q, pi) if right else q.rdivmod(pi)
-                if rr:
+                qq = q.exact_div_right(pi) if right else q.exact_div_left(pi)
+                if qq is None:
                     raise ArithmeticError(f"extracted {direction} prime did not actually divide (unexpected)")
 
                 q = qq

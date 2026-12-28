@@ -260,6 +260,7 @@ Use the plain methods when you just want primes that multiply back to the origin
 The flat factorization methods return a tuple of Hurwitz primes (each has a rational prime as its norm), with the unit folded into the first one.
     That includes the primes of the integer content, factored as described under [Factoring the content](#factoring-the-content).
     Because multiplication is non-commutative, the order and direction matter.
+    Zero and units have no prime factors. For those values, each method returns `(x,)` so the product still gives `x`.
 
 ```python
 from quatint import hurwitzint, prod_left, prod_right
@@ -388,7 +389,7 @@ The public components `a`, `b`, `c` and `d` are read-only in both builds. You ca
 * `a.inv_mod(m)` → the inverse of `a` modulo the integer `m`, on both sides
 * `hurwitzint.prime_of_norm(p, *, direction="right")` → a fixed Hurwitz prime of norm `p`
 * `a.content()` → the largest positive integer dividing `a` (0 for `a = 0`)
-* `a.factor_right()` / `a.factor_left()` → a tuple of Hurwitz primes, whose product by `prod_right` / `prod_left` is `a`
+* `a.factor_right()` / `a.factor_left()` → a tuple of Hurwitz primes (or `(a,)` for zero and units), whose product by `prod_right` / `prod_left` is `a`
 * `a.factor_left_detail()` / `a.factor_right_detail()` → `NonCommutativeFactorization`
 * `NonCommutativeFactorization.prod_left()` / `.prod_right()` / `.prod()`
 * `NonCommutativeFactorization.expand_content(factors=None)` → the same factorization, with the content factored into Hurwitz primes too
